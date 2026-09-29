@@ -10,7 +10,7 @@ book:
     - notebooks\01_eda.qmd
     - notebooks\02_lasso.qmd
     - notebooks\03_mlp.qmd
-    - notebooks\04_gcn.qmd
+    - notebooks\04_graph_net.qmd
     - notebooks\05_conclusion.qmd
 format:
   pdf:

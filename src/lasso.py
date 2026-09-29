@@ -138,6 +138,51 @@ def count_nonzero_coefficients(model: Lasso) -> int:
     return int(np.sum(model.coef_ != 0))
 
 
+def compute_information_criteria(
+    model: Lasso,
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+) -> Dict[str, float]:
+    """
+    Compute AIC and BIC for a fitted Lasso model from its training-set fit.
+
+    Effective degrees of freedom follows Zou, Hastie, and Tibshirani (2007):
+    the number of non-zero coefficients, plus one for the (unpenalized)
+    intercept. AIC/BIC use the standard Gaussian concentrated-likelihood form
+    based on the training residual sum of squares, so these are computed on
+    the training fit only and are not used for alpha selection, which is
+    based on validation RMSE elsewhere in this notebook. They serve as a
+    complexity-penalized diagnostic to check that the RMSE-selected alpha is
+    not an artifact of a noisy validation split.
+
+    Inputs
+    ------
+    model : sklearn.linear_model.Lasso
+        Fitted Lasso model.
+    X_train : np.ndarray
+        Standardized training feature matrix used to fit the model.
+    y_train : np.ndarray
+        Standardized training targets, shape (n_samples,) or (n_samples, 1).
+
+    Outputs
+    -------
+    dict
+        Dictionary with keys "df" (effective degrees of freedom), "aic", and "bic".
+    """
+    n = X_train.shape[0]
+    y_true = np.ravel(y_train)
+    y_pred = model.predict(X_train)
+    rss = np.sum((y_true - y_pred) ** 2)
+
+    df = count_nonzero_coefficients(model) + 1  # +1 for the unpenalized intercept
+
+    sigma2 = rss / n
+    aic = n * np.log(sigma2) + 2 * df
+    bic = n * np.log(sigma2) + np.log(n) * df
+
+    return {"df": df, "aic": float(aic), "bic": float(bic)}
+
+
 def get_coefficient_table(model: Lasso, feature_names: List[str]):
     """
     Build a coefficient table for a fitted Lasso model, sorted by absolute magnitude.

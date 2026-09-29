@@ -8,7 +8,7 @@
   - [1. Exploratory Data Analysis (01\_eda.ipynb)](#1-exploratory-data-analysis-01_edaipynb)
   - [2. Lasso Regression Baseline (02\_lasso.ipynb)](#2-lasso-regression-baseline-02_lassoipynb)
   - [3. Baseline Deep Learning Model (03\_mlp.ipynb)](#3-baseline-deep-learning-model-03_mlpipynb)
-  - [4. Spatial Graph Modeling (04\_gcn.ipynb)](#4-spatial-graph-modeling-04_gcnipynb)
+  - [4. Spatial Graph Modeling (04\_graph\_net.ipynb)](#4-spatial-graph-modeling-04_graph_netipynb)
 - [Data Summary](#data-summary)
   - [Data Sources](#data-sources)
   - [Core SVI Feature Set: 15 Social Vulnerability Variables](#core-svi-feature-set-15-social-vulnerability-variables)
@@ -103,11 +103,11 @@ Reasons for selecting an MLP baseline:
 
 The model consists of a fully connected feedforward architecture with ReLU activations, trained using the Adam optimizer and Mean Squared Error (MSE) loss.
 
-## 4. Spatial Graph Modeling (04_gcn.ipynb)
+## 4. Spatial Graph Modeling (04_graph_net.ipynb)
 
 To incorporate geographic structure, counties are represented as nodes in a spatial graph constructed using **Queen contiguity adjacency**, where neighboring counties share an edge.
 
-A **Graph Convolutional Network (GCN)** is applied to learn county representations by aggregating information from neighboring counties. This enables the model to capture localized spatial dependencies in vulnerability indicators that may influence disaster assistance outcomes.
+A **Graph Convolutional Network (GCN)** and a **Graph Attention Network (GAT)** are applied to learn county representations by aggregating information from neighboring counties, the GCN with fixed degree-based weights and the GAT with learned attention weights per neighbor. This enables both models to capture localized spatial dependencies in vulnerability indicators that may influence disaster assistance outcomes.
 
 
 # Data Summary
