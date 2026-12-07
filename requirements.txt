@@ -1,4 +1,4 @@
-# Core data science libraries
+# Core libraries
 numpy
 pandas
 
@@ -12,6 +12,7 @@ torch
 
 # Spatial data processing
 geopandas
+libpysal
 
 # Statistical analysis
 statsmodels

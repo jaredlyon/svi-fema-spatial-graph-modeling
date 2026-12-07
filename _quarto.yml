@@ -8,9 +8,10 @@ book:
   chapters:
     - index.qmd
     - notebooks\01_eda.qmd
-    - notebooks\02_mlp.qmd
-    - notebooks\03_gcn.qmd
-    - notebooks\04_conclusion.qmd
+    - notebooks\02_lasso.qmd
+    - notebooks\03_mlp.qmd
+    - notebooks\04_graph_net.qmd
+    - notebooks\05_conclusion.qmd
 format:
   pdf:
     output-file: svi_fema_2018_2020_report.pdf
@@ -18,13 +19,14 @@ format:
     fontsize: 10pt
     fig-width: 2
     fig-height: 2
-    tbl-pos: "htbp"
     dpi: 300
     number-sections: true
     toc: true
     toc-depth: 3
     df-print: default
     keep-tex: true
+    fig-pos: "H"
+    tbl-pos: "H"
     highlight-style: github
     geometry:
       - margin=0.75in
@@ -37,6 +39,7 @@ format:
       - \RedeclareSectionCommand[beforeskip=0pt,afterskip=1.2\baselineskip]{chapter}
     include-in-header:
       text: |
+        \usepackage{float}
         \usepackage[section]{placeins}
         \usepackage{multirow}
         \usepackage{booktabs}

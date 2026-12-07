@@ -1,185 +1,114 @@
-# Abstract
+## Abstract
 
-This study investigates the relationship between county-level social vulnerability indicators and the distribution of disaster assistance using machine learning and spatial modeling techniques. Using the **2018 CDC/ATSDR Social Vulnerability Index (SVI)** indicators as predictors and **FEMA Individual Household Program (IHP) assistance aggregations from 2018-2020** as the target outcome, the project evaluates whether incorporating spatial structure improves predictive performance. A nonlinear multilayer perceptron (MLP) baseline and a graph convolutional network (GCN) are implemented within a unified regression framework to compare tabular and spatial learning approaches.
+This study investigates the relationship between county-level social vulnerability indicators and the distribution of disaster assistance using machine learning and spatial modeling techniques. Using the 2018 CDC/ATSDR Social Vulnerability Index (SVI) indicators as predictors and FEMA Individual Household Program (IHP) assistance from 2018-2020 as the target outcome, the project evaluates whether incorporating spatial structure improves predictive performance. A nonlinear multilayer perceptron (MLP) baseline and a graph convolutional network (GCN) are implemented within a unified regression framework to compare tabular and spatial learning approaches.
 
 The analysis uses log-transformed socioeconomic indicators, standardized features, and fixed train/validation/test splits to ensure consistent evaluation. Hyperparameters for both models are selected through controlled ablation experiments, and the best-performing configurations are retrained before final evaluation on a held-out test set.
 
-Results show that the **MLP baseline outperforms the spatial GCN model** across evaluation metrics. The best MLP configuration achieves a test RMSE of approximately 2.00 and an $R^2$ of 0.57, while the GCN achieves a test RMSE of approximately 2.38 and an $R^2$ of 0.40. These findings indicate that socioeconomic vulnerability indicators explain a substantial portion of variation in disaster assistance outcomes, but that incorporating county adjacency through graph convolution does not improve predictive performance in this setting.
+Results show that the MLP baseline outperforms the spatial GCN model across evaluation metrics. The best MLP configuration achieves a test RMSE of 2.0048 and an $R^2$ of 0.5712, while the GCN achieves a test RMSE of approximately 2.4050 and an $R^2$ of 0.3829. Overall, the results suggest that while social vulnerability indicators provide meaningful signals for predicting disaster assistance outcomes, additional spatial modeling does not necessarily yield improvements when the underlying spatial dependency in the target variable is limited.
 
-Overall, the results suggest that while social vulnerability indicators provide meaningful signal for predicting disaster assistance outcomes, additional spatial modeling does not necessarily yield improvements when the underlying spatial dependency in the target variable is limited. The study provides a reproducible modeling framework for integrating vulnerability indicators, disaster assistance data, and graph-based learning methods, while highlighting the importance of strong tabular baselines when evaluating spatial machine learning approaches.
+The study provides a reproducible modeling framework for integrating vulnerability indicators, disaster assistance data, and graph-based learning methods, while highlighting the importance of strong tabular baselines when evaluating spatial machine learning approaches.
 
-# Introduction
+## Introduction
 
-Social vulnerability reflects how community-level social and demographic conditions influence the ability of populations to prepare for, withstand, and recover from hazards. In disaster management and public health, the Centers for Disease Control and Prevention / Agency for Toxic Substances and Disease Registry Social Vulnerability Index (SVI) has become an important tool for identifying areas where communities may face disproportionate risk due to factors such as socioeconomic disadvantage, household composition, minority status, housing conditions, and transportation access (Flanagan et al., 2011; CDC/ATSDR, 2024). The index was designed to support emergency planning and resource allocation by identifying communities that may require additional assistance before, during, and after disasters (Flanagan et al., 2011). 
+Social vulnerability reflects how community-level social and demographic conditions influence the ability of populations to prepare for, withstand, and recover from hazards. In disaster management and public health, the Centers for Disease Control and Prevention / Agency for Toxic Substances and Disease Registry Social Vulnerability Index (CDC/ATSDR SVI) has become an important tool for identifying areas where communities may face disproportionate risk due to factors such as socioeconomic disadvantage, household composition, minority status, housing conditions, and transportation access. The index was designed to support emergency planning and resource allocation by identifying communities that may require additional assistance before, during, and after disasters. 
 
-Recent evaluations have shown that SVI performs particularly well in preparedness, response, and recovery contexts for moderate and severe hazards, although its predictive ability is more limited in sudden extreme events where physical exposure may dominate outcomes (CDC/ATSDR, 2024). In such cases, the severity and location of the hazard itself—such as the path of a hurricane, wildfire spread, flood inundation depth, or seismic intensity—can exert a stronger influence on impacts than underlying socioeconomic conditions. As a result, while vulnerability indicators help explain differences in preparedness capacity and recovery challenges across communities, they do not fully capture the physical exposure and hazard intensity that often drive the immediate distribution of disaster impacts.
+Recent evaluations have shown that SVI performs particularly well in preparedness, response, and recovery contexts for moderate and severe hazards, although its predictive ability is more limited in sudden extreme events where physical exposure may dominate outcomes. In such cases, the severity and location of the hazard itself—such as the path of a hurricane, wildfire spread, flood inundation depth, or seismic intensity—can exert a stronger influence on impacts than underlying socioeconomic conditions. 
 
-While SVI provides a structured way to characterize vulnerability, an important practical question remains: **to what extent do these vulnerability indicators correspond to the distribution of disaster assistance in practice?** In other words, if social vulnerability is intended to guide resource prioritization, counties with higher vulnerability would be expected to experience greater need for recovery support following disasters. Evaluating this relationship can help assess whether vulnerability indicators meaningfully align with observed disaster response outcomes and whether they can support forward-looking planning.
+While SVI provides a structured way to characterize vulnerability, an important practical question remains: *to what extent do these vulnerability indicators correspond to the distribution of disaster assistance in practice?* In other words, if social vulnerability is intended to guide resource prioritization, counties with higher vulnerability would be expected to experience greater need for recovery support following disasters. Evaluating this relationship can help assess whether vulnerability indicators meaningfully align with observed disaster response outcomes and whether they can support forward-looking planning.
 
-Motivated by this question, the present study examines whether county-level social vulnerability indicators can be used to predict disaster assistance outcomes following hazard events. Specifically, the analysis uses county-level indicators from the 2018 CDC/ATSDR Social Vulnerability Index (SVI) as predictors and disaster assistance data from the Federal Emergency Management Agency (FEMA) Individuals and Households Program aggregated across 2018–2020 disaster events (Federal Emergency Management Agency, n.d.). The selected time window captures several major disaster events across the United States, including hurricanes, wildfires, floods, and the early federal disaster response to the COVID-19 pandemic, which was declared a nationwide emergency under the Robert T. Stafford Disaster Relief and Emergency Assistance Act (Robert T. Stafford Disaster Relief and Emergency Assistance Act, 1988; Federal Emergency Management Agency, 2020). By including both traditional natural hazards and the early pandemic response period, the dataset reflects a diverse set of disaster contexts in which federal assistance was distributed.
+Motivated by this question, the present study examines whether county-level social vulnerability indicators can be used to predict disaster assistance outcomes following hazard events. Specifically, the analysis uses county-level indicators from the 2018 CDC/ATSDR Social Vulnerability Index (SVI) as predictors and disaster assistance data from the Federal Emergency Management Agency (FEMA) Individuals and Households Program aggregated across 2018–2020 disaster events. The selected time window captures several major disaster events across the United States, including hurricanes, wildfires, floods, and the early federal disaster response to the COVID-19 pandemic.
 
 By linking vulnerability indicators measured in 2018 to disaster assistance outcomes during the 2018–2020 period, the study evaluates whether patterns of social vulnerability are associated with the distribution of disaster recovery support across U.S. counties. Counties are represented as nodes within a geographic graph in which neighboring regions are connected through spatial adjacency relationships, enabling the analysis to incorporate spatial context alongside socioeconomic indicators. Understanding these relationships has direct implications for policy and disaster preparedness. If vulnerability indicators are strongly associated with observed disaster outcomes and assistance patterns, they may provide useful signals for identifying communities likely to require additional support after disasters occur. Conversely, weak relationships may suggest that other factors—such as hazard exposure, environmental conditions, or infrastructure resilience—play a larger role in shaping recovery needs. By evaluating how well vulnerability indicators explain disaster assistance outcomes from 2018–2020, this study contributes to ongoing efforts to improve data-driven approaches to emergency planning and equitable resource allocation.
 
-## Project Objectives
-
-To guide the scope of the study, the following objectives are defined to examine how county-level social vulnerability indicators relate to observed disaster outcomes and to evaluate whether incorporating spatial context improves predictive modeling. Rather than reconstructing the Social Vulnerability Index (SVI) percentile rankings themselves, the modeling task focuses on assessing whether the socioeconomic conditions captured by the SVI indicators can explain variation in disaster assistance outcomes across counties. The objectives therefore emphasize understanding the statistical and spatial structure of vulnerability indicators and evaluating how different machine learning architectures leverage these patterns to model disaster-related outcomes.
-
-1) Conduct **exploratory data analysis (EDA)** to examine the distribution, scale, and relationships among the Social Vulnerability Index (SVI) indicators, including feature distributions, transformations, and spatial patterns across counties in order to better understand the statistical and geographic structure of the dataset prior to model development.
-
-2) Establish a deep learning baseline for tabular prediction by training a **Multilayer Perceptron (MLP)** to model nonlinear relationships between the percentage-based vulnerability variables and county-level disaster assistance outcomes, providing a benchmark for how well neural networks can capture the relationship between social vulnerability and disaster recovery needs using tabular inputs alone.
-
-3) Incorporate spatial structure into prediction by representing **counties as nodes in a geographic graph** constructed from spatial adjacency relationships, enabling neighboring communities to be modeled as relationally connected rather than independent observations.
-
-4) Assess the impact of graph convolutional learning by implementing a **Graph Convolutional Network (GCN)** to determine whether localized neighborhood aggregation improves predictive performance when modeling disaster assistance outcomes across geographically connected counties.
-
-5) Compare tabular and graph-based deep learning approaches within a **unified regression framework** to evaluate how model architecture and spatial information influence the ability to model county-level disaster assistance outcomes.
-
-6) Investigate the role of spatial context in disaster vulnerability modeling by examining whether geographic connectivity between counties provides meaningful predictive signal beyond what is captured by the underlying socioeconomic and demographic indicators alone.
-
 ## Related Work
 
-Foundational work on social vulnerability established that disaster impacts are shaped not only by physical exposure to hazards, but also by underlying social and economic conditions that influence a community’s capacity to prepare for, respond to, and recover from disasters. Flanagan et al. (2011) developed the **CDC/ATSDR Social Vulnerability Index (SVI)** as a county-level composite measure intended to support emergency management planning and resource allocation. Since its introduction, SVI has become one of the most widely used operational tools for identifying socially vulnerable communities in the United States. More recently, a CDC/ATSDR validation assessment found that SVI performs favorably overall, particularly for response and recovery contexts associated with moderate and severe hazards. However, the assessment also noted weaker applicability for predicting mortality in sudden, extreme events where physical damage and hazard exposure may dominate outcomes (CDC/ATSDR, 2024).
+Foundational work on social vulnerability established that disaster impacts are shaped not only by physical exposure to hazards, but also by underlying social and economic conditions that influence a community’s capacity to prepare for, respond to, and recover from disasters. Since its introduction, SVI has become one of the most widely used operational tools for identifying socially vulnerable communities in the United States. More recently, a CDC/ATSDR validation assessment found that SVI performs favorably overall, particularly for response and recovery contexts associated with moderate and severe hazards. However, the assessment also noted weaker applicability for predicting mortality in sudden, extreme events where physical damage and hazard exposure may dominate outcomes.
 
-A second line of research has examined how different social vulnerability indices represent and operationalize the concept of vulnerability. Tarling (2017) compared the CDC SVI and the Social Vulnerability Index (SoVI) and found that methodological choices in index construction can meaningfully influence results. In the case study examined, CDC SVI tended to capture vulnerability primarily through socioeconomic conditions, whereas SoVI appeared more sensitive to demographic factors such as age. These findings highlight that vulnerability estimates depend not only on underlying social conditions, but also on **how variables are selected, aggregated, and represented within the index**. Differences in index construction can therefore influence how vulnerability is interpreted and applied in policy and disaster management contexts.
+Machine learning approaches have begun to appear in the social vulnerability literature, though the body of work remains relatively limited and heterogeneous. Zhao et al. explored the use of machine learning and expanded data sources for constructing social vulnerability indices across multiple countries, demonstrating that nonlinear models and richer datasets can reveal important vulnerability drivers such as wealth disparities. Similarly, Kalaycioglu et al. applied several supervised learning algorithms to predict household-level social vulnerability in Istanbul and found that artificial neural networks performed best among the evaluated models, suggesting that machine learning methods may better capture complex interactions among socioeconomic variables. Yokoyama and Takefuji further examined machine-learning models built using CDC SVI variables and emphasized that model interpretability should be evaluated relative to classical statistical associations rather than inferred solely from predictive performance. In a related public health application, Yedinak et al. incorporated CDC SVI indicators alongside other county-level predictors in a machine learning framework for neighborhood-level vulnerability assessment, illustrating how vulnerability-related measures can support applied risk stratification.
 
-More recently, machine learning approaches have begun to appear in the social vulnerability literature, though the body of work remains relatively limited and heterogeneous. Zhao et al. (2024) explored the use of machine learning and expanded data sources for constructing social vulnerability indices across multiple countries, demonstrating that nonlinear models and richer datasets can reveal important vulnerability drivers such as wealth disparities. Similarly, Kalaycioglu et al. applied several supervised learning algorithms to predict household-level social vulnerability in Istanbul and found that artificial neural networks performed best among the evaluated models, suggesting that machine learning methods may better capture complex interactions among socioeconomic variables. Yokoyama and Takefuji further examined machine-learning models built using CDC SVI variables and emphasized that model interpretability should be evaluated relative to classical statistical associations rather than inferred solely from predictive performance. In a related public health application, Yedinak et al. incorporated CDC SVI indicators alongside other county-level predictors in a machine learning framework for neighborhood-level vulnerability assessment, illustrating how vulnerability-related measures can support applied risk stratification.
+Despite these advances, an important gap remains in the subject. Existing machine learning studies on social vulnerability typically rely on tabular modeling approaches and do not explicitly incorporate spatial relationships between geographic units. Most prior work either predicts a pre-constructed vulnerability score, evaluates feature importance within machine learning models, or uses SVI variables as inputs to related downstream prediction tasks. However, disaster impacts and recovery needs often exhibit strong spatial patterns because neighboring regions frequently experience similar hazard exposures and share infrastructure, economic, and environmental conditions. 
 
-Despite these advances, an important gap remains in the literature. Existing machine learning studies on social vulnerability typically rely on tabular modeling approaches and do not explicitly incorporate spatial relationships between geographic units. Most prior work either predicts a pre-constructed vulnerability score, evaluates feature importance within machine learning models, or uses SVI variables as inputs to related downstream prediction tasks. However, disaster impacts and recovery needs often exhibit strong spatial patterns because neighboring regions frequently experience similar hazard exposures and share infrastructure, economic, and environmental conditions. 
+To the best of current knowledge, there is limited work in applying graph neural networks (GNNs) to county-level vulnerability indicators in order to model spatial relationships when predicting disaster-related outcomes. This gap motivates the present study, which extends existing tabular machine learning approaches by introducing a spatially relational learning framework. By incorporating adjacency relationships between neighboring counties, graph-based models may provide a natural mechanism for capturing spatial dependence that may influence patterns of disaster impacts and recovery needs across regions.
 
-To the best of current knowledge, there is **limited work applying graph neural networks (GNNs) to county-level vulnerability indicators in order to model spatial relationships when predicting disaster-related outcomes**. This gap motivates the present study, which extends existing tabular machine learning approaches by introducing a spatially relational learning framework that represents counties as nodes within a geographic graph. By incorporating adjacency relationships between neighboring counties, graph-based models provide a natural mechanism for capturing spatial dependence that may influence patterns of disaster impacts and recovery needs across regions.
+## Project Objectives
 
-# Data Summary
+To guide the scope of the study, the following objectives are defined to examine how county-level social vulnerability indicators relate to observed disaster outcomes and to evaluate whether incorporating spatial context improves predictive modeling:
 
-The county-level **2018 Social Vulnerability Index (SVI)** dataset is a relative vulnerability dataset designed to identify counties that may be more vulnerable before, during, and after hazardous events. The index was developed by the Centers for Disease Control and Prevention and the Agency for Toxic Substances and Disease Registry to support disaster preparedness, response planning, and public health resource allocation (Flanagan et al., 2011; CDC/ATSDR, 2024). The dataset integrates socioeconomic indicators derived primarily from the U.S. Census Bureau American Community Survey and converts them into percentile-based vulnerability rankings across U.S. counties.
+1. Conduct exploratory data analysis (EDA) to examine the distribution, scale, and relationships among the Social Vulnerability Index (SVI) indicators to better understand the statistical and geographic structure of the dataset prior to model development.
+2. Establish a deep learning baseline for tabular prediction by training a Multilayer Perceptron (MLP) to model nonlinear relationships between the percentage-based vulnerability variables and county-level disaster assistance outcomes.
+3. Incorporate spatial structure into prediction by representing counties as nodes in a geographic graph constructed from spatial adjacency relationships, enabling neighboring communities to be modeled as relationally connected rather than independent observations.
+4. Assess the impact of graph convolutional learning by implementing a Graph Convolutional Network (GCN) to determine whether localized neighborhood aggregation improves predictive performance when modeling disaster assistance outcomes across geographically connected counties.
+5. Compare tabular and graph-based deep learning approaches within a unified regression framework to evaluate how model architecture and spatial information influence the ability to model county-level disaster assistance outcomes.
 
-In the official documentation, SVI variables are organized through a structured pipeline of derived fields. These include raw estimate fields (E_), margin-of-error fields (M_), derived percentage fields (EP_), percentage margin-of-error fields (MP_), percentile-ranked indicator fields (EPL_), theme sums (SPL_), theme percentile rankings (RPL_THEME1 through RPL_THEME4), and the overall percentile ranking (RPL_THEMES). Higher percentile values correspond to **greater relative social vulnerability compared with other counties**.
+## Data Summary
 
-In this study, the SVI dataset is used as a feature dataset representing underlying social and demographic conditions at the county level. The analysis uses the underlying socioeconomic indicators as predictors to examine whether patterns of social vulnerability are associated with disaster assistance outcomes observed during the 2018–2020 period. This framing allows the study to evaluate whether vulnerability indicators measured in 2018 correspond to subsequent disaster impacts and recovery assistance across U.S. counties.
+The county-level 2018 Social Vulnerability Index (SVI) dataset is a relative vulnerability dataset designed to identify counties that may be more vulnerable before, during, and after hazardous events. The dataset integrates socioeconomic indicators derived primarily from the U.S. Census Bureau American Community Survey and converts them into percentile-based vulnerability rankings across U.S. counties. SVI variables are organized through a structured pipeline of derived fields. These include raw estimate fields (`E_`), margin-of-error fields (`M_`), derived percentage fields (`EP_`), percentage margin-of-error fields (`MP_`), percentile-ranked indicator fields (`EPL_`), theme sums (`SPL_`), theme percentile rankings (`RPL_THEME1` through `RPL_THEME4`), and the overall percentile ranking (`RPL_THEMES`). Higher percentile values correspond to greater relative social vulnerability compared with other counties.
 
-## Data Sources
+In this study, the SVI dataset is used as a feature dataset representing underlying social and demographic conditions at the county level. 
 
-1. US County 2018 SVI dataset:  
-https://www.atsdr.cdc.gov/place-health/php/svi/svi-data-documentation-download.html
+### Data Sources
 
-2. US County 2018 SVI dataset documentation:  
-https://svi.cdc.gov/map25/data/docs/SVI2018Documentation_01192022_1.pdf
-
-3. US County 2018 TIGER/Line county boundaries:  
-https://www2.census.gov/geo/tiger/TIGER2018/COUNTY/
-
-4. FEMA Individuals and Households Program disaster assistance data API (2018–2020):  
-https://www.fema.gov/api/open/v2/IndividualsAndHouseholdsProgramValidRegistrations
+1. **US County 2018 SVI dataset:** [CDC/ATSDR Download](https://www.atsdr.cdc.gov/place-health/php/svi/svi-data-documentation-download.html)
+2. **US County 2018 SVI dataset documentation:** [SVI 2018 Documentation (PDF)](https://svi.cdc.gov/map25/data/docs/SVI2018Documentation_01192022_1.pdf)
+3. **US County 2018 TIGER/Line county boundaries:** [Census.gov TIGER/Line](https://www2.census.gov/geo/tiger/TIGER2018/COUNTY/)
+4. **FEMA Individuals and Households Program disaster assistance data API (2018–2020):** [OpenFEMA API Endpoint](https://www.fema.gov/api/open/v2/IndividualsAndHouseholdsProgramValidRegistrations)
 
 The TIGER/Line geographic data provide county boundary geometries used to construct spatial adjacency relationships for the graph-based models developed later in the study.
 
-## SVI Data Summary
+### Core SVI Feature Set: 15 Social Vulnerability Variables
 
-At the county level, the dataset includes geographic identifiers and reference attributes used for data integration, filtering, and mapping. Key fields include:
+The primary predictive feature set consists of 15 socioeconomic indicators, organized into four themes within the official SVI framework. These indicators are expressed as percentages (`EP_*` variables) derived from underlying American Community Survey estimates.
 
-- **ST:** state-level FIPS code  
-- **STATE:** state name  
-- **ST_ABBR:** state abbreviation  
-- **STCNTY:** county-level FIPS code  
-- **COUNTY:** county name  
-- **FIPS:** geographic identification field used by SVI (**Primary geographic identifier used for dataset joins**)  
-- **LOCATION:** text description of geography  
-- **AREA_SQMI:** area in square miles  
-
-The dataset also includes population and housing reference counts used in percentage calculations:
-
-- **E_TOTPOP / M_TOTPOP:** total population estimate and margin of error  
-- **E_HU / M_HU:** housing units estimate and margin of error  
-- **E_HH / M_HH:** households estimate and margin of error  
-
-These counts provide the denominators used when computing the EP_* percentage indicators.
-
-## Core SVI Feature Set: 15 Social Vulnerability Variables
-
-The primary predictive feature set consists of **15 socioeconomic indicators**, organized into four themes within the official SVI framework. These indicators are expressed as percentages (EP_* variables) derived from underlying American Community Survey estimates.
-
-### Theme 1: Socioeconomic Status
-
+**Theme 1: Socioeconomic Status**
 This theme captures economic hardship and limited access to financial resources.
 
-- **E_POV / EP_POV:** persons below poverty level  
-- **E_UNEMP / EP_UNEMP:** civilian unemployed population age 16+  
-- **E_PCI / EP_PCI:** per capita income  
-- **E_NOHSDP / EP_NOHSDP:** persons age 25+ with no high school diploma  
+* **`E_POV` / `EP_POV`:** persons below poverty level
+* **`E_UNEMP` / `EP_UNEMP`:** civilian unemployed population age 16+
+* **`E_PCI` / `EP_PCI`:** per capita income
+* **`E_NOHSDP` / `EP_NOHSDP`:** persons age 25+ with no high school diploma
 
-### Theme 2: Household Characteristics
-
+**Theme 2: Household Characteristics**
 This theme captures age-related dependency, disability, and family structure vulnerabilities.
 
-- **E_AGE65 / EP_AGE65:** persons aged 65 and older  
-- **E_AGE17 / EP_AGE17:** persons aged 17 and younger  
-- **E_DISABL / EP_DISABL:** civilian noninstitutionalized population with a disability  
-- **E_SNGPNT / EP_SNGPNT:** single-parent households with children under 18  
+* **`E_AGE65` / `EP_AGE65`:** persons aged 65 and older
+* **`E_AGE17` / `EP_AGE17`:** persons aged 17 and younger
+* **`E_DISABL` / `EP_DISABL`:** civilian noninstitutionalized population with a disability
+* **`E_SNGPNT` / `EP_SNGPNT`:** single-parent households with children under 18
 
-### Theme 3: Minority Status and Language
-
+**Theme 3: Minority Status and Language**
 This theme captures minority population representation and language barriers.
 
-- **E_MINRTY / EP_MINRTY:** minority population percentage, defined as persons who are Hispanic or Latino of any race or non-Hispanic persons belonging to racial minority groups  
-- **E_LIMENG / EP_LIMENG:** persons age 5+ who speak English “less than well”
+* **`E_MINRTY` / `EP_MINRTY`:** minority population percentage, defined as persons who are Hispanic or Latino of any race or non-Hispanic persons belonging to racial minority groups
+* **`E_LIMENG` / `EP_LIMENG`:** persons age 5+ who speak English “less than well”
 
-### Theme 4: Housing Type and Transportation
-
+**Theme 4: Housing Type and Transportation**
 This theme captures housing structure, crowding, and transportation access.
 
-- **E_MUNIT / EP_MUNIT:** housing in structures with 10 or more units  
-- **E_MOBILE / EP_MOBILE:** mobile homes  
-- **E_CROWD / EP_CROWD:** occupied housing units with more people than rooms  
-- **E_NOVEH / EP_NOVEH:** households with no vehicle available  
-- **E_GROUPQ / EP_GROUPQ:** persons living in group quarters
+* **`E_MUNIT` / `EP_MUNIT`:** housing in structures with 10 or more units
+* **`E_MOBILE` / `EP_MOBILE`:** mobile homes
+* **`E_CROWD` / `EP_CROWD`:** occupied housing units with more people than rooms
+* **`E_NOVEH` / `EP_NOVEH`:** households with no vehicle available
+* **`E_GROUPQ` / `EP_GROUPQ`:** persons living in group quarters
 
-## FEMA Disaster Assistance Data Summary
+### FEMA Disaster Assistance Data Summary
 
-Disaster assistance outcomes used in this study are obtained directly from the **Federal Emergency Management Agency (FEMA) OpenFEMA API**, specifically the Individuals and Households Program (IHP) Valid Registrations dataset. This dataset records household-level disaster assistance provided to individuals following federally declared disasters and includes information on financial assistance amounts, geographic location, and disaster identifiers.
+Disaster assistance outcomes used in this study are obtained directly from the Federal Emergency Management Agency (FEMA) OpenFEMA API, specifically the Individuals and Households Program (IHP) Valid Registrations dataset. This dataset records household-level disaster assistance provided to individuals following federally declared disasters and includes information on financial assistance amounts, geographic location, and disaster identifiers. 
 
-The dataset is accessed programmatically using the OpenFEMA API endpoint. Using the API allows the study to retrieve only the fields necessary for analysis and filter records by date, avoiding the need to download the full dataset. To maintain a clear temporal ordering between predictors and outcomes, the analysis uses:
+The dataset is accessed programmatically using the OpenFEMA API endpoint. The following fields are retrieved directly from the OpenFEMA API:
 
-- SVI predictors from 2018
-- Disaster assistance outcomes from 2018–2020
+* **`disasterNumber`:** FEMA disaster identifier
+* **`incidentBeginDate`:** date when the disaster incident began
+* **`fips`:** county-level FIPS geographic identifier
+* **`ihpAmount`:** total FEMA Individuals and Households Program assistance awarded for a registration
 
-This design evaluates whether social vulnerability indicators measured in 2018 correspond to disaster recovery assistance observed during the subsequent three-year period.
+Because the FEMA dataset records assistance at the individual registration level, the data are aggregated to the county level using the FIPS geographic identifier. The final modeling target is constructed by summing all `ihpAmount` values within each county across the 2018–2020 period. This produces a county-level measure of total disaster assistance received during 2018-2020, which serves as the regression target for the study's ML models. The FEMA dataset also includes county-level FIPS codes, allowing the aggregated assistance outcomes to be merged directly with the SVI dataset and county geometries. This shared geographic identifier enables the integration of socioeconomic vulnerability indicators, disaster assistance outcomes, and spatial adjacency relationships within a unified county-level dataset used for modeling.
 
-### Fields Retrieved
+## Model Design & Training Procedure
 
-The following fields are retrieved directly from the OpenFEMA API:
+The primary predictor variables used in this study are the 15 `EP_*` variables from the CDC/ATSDR SVI 2018 dataset. These variables represent estimated percentages of populations. Using the `EP_*` variables as the main features provides percentage-based variables as normalized and interpretable representations of population characteristics, allowing counties of different sizes to be compared on a consistent scale.
 
-- **disasterNumber** – FEMA disaster identifier  
-- **incidentBeginDate** – date when the disaster incident began  
-- **fips** – county-level FIPS geographic identifier  
-- **ihpAmount** – total FEMA Individuals and Households Program assistance awarded for a registration  
+The MLP baseline serves as a tabular deep learning model that learns nonlinear relationships among county-level features while treating each county as an independent observation. This provides a strong baseline for evaluating how well socioeconomic indicators alone explain variation in disaster assistance outcomes. 
 
-The ihpAmount field represents the total financial assistance provided to a household through FEMA’s Individual Assistance programs, which may include housing repair, replacement, rental assistance, personal property assistance, and other eligible recovery costs.
+In contrast, the graph-based model incorporates spatial structure by representing counties as nodes in a geographic graph constructed using spatial adjacency relationships. Edges in this graph connect neighboring counties based on Queen contiguity, allowing information to propagate between geographically adjacent regions during training. The graph model follows the Graph Neural Network (GNN) framework, where node representations are updated through message passing that aggregates feature information from neighboring counties. In this study, the message-passing mechanism is implemented using a Graph Convolutional Network (GCN) architecture. The GCN layer performs graph convolution operations that aggregate normalized neighborhood features, enabling localized spatial smoothing and structured feature propagation across the county network.
 
-### Target Variable Construction
-
-Because the FEMA dataset records assistance at the individual registration level, the data are aggregated to the county level using the FIPS geographic identifier. The final modeling target is constructed by summing all **ihpAmount** values within each county across the 2018–2020 period. Formally, the county-level disaster assistance target is defined as: County Assistance = Σ ihpAmount (for all registrations in a county from 2018–2020).
-
-This produces a **county-level measure of total disaster assistance received during 2018-2022**, which serves as the regression target for the study's ML models. The FEMA dataset also includes county-level FIPS codes, allowing the aggregated assistance outcomes to be merged directly with the SVI dataset and county geometries. This shared geographic identifier enables the integration of socioeconomic vulnerability indicators, disaster assistance outcomes, and spatial adjacency relationships within a unified county-level dataset used for modeling.
-
-# Model Design & Training Procedure
-
-This section provides a brief overview of the modeling approach and training pipeline used in this study. The following sections present the motivation for each model, the mathematical formulations, and the experimental and analytical results in greater detail.
-
-To evaluate whether social vulnerability indicators can explain patterns of disaster recovery assistance, two model types were implemented within a unified regression framework: a multilayer perceptron (MLP) baseline and a graph convolutional network (GCN). Each model predicts the **county-level total FEMA Individuals and Households Program (IHP) disaster assistance received between 2018 and 2020** using socioeconomic, demographic, and housing-related features derived from the CDC/ATSDR Social Vulnerability Index (SVI) (Flanagan et al., 2011; CDC/ATSDR, 2024).
-
-The primary predictor variables used in this study are the 15 EP_* variables from the CDC/ATSDR SVI 2018 dataset. These variables represent estimated percentages of populations experiencing specific vulnerability-related conditions, such as poverty, unemployment, limited English proficiency, minority status, disability, housing crowding, and lack of vehicle access. Using the EP_* variables as the main features provides several advantages:
-
-1. These measures directly capture the underlying social and demographic characteristics that contribute to vulnerability rather than relying on the aggregated composite index itself.
-
-2. Percentage-based variables provide normalized representations of population characteristics, allowing counties of different sizes to be compared on a consistent scale.
-
-3. The EP_* variables represent interpretable indicators of socioeconomic conditions that may influence disaster preparedness, resilience, and recovery capacity across communities (Flanagan et al., 2011).
-
-The MLP baseline serves as a tabular deep learning model that **learns nonlinear relationships among county-level features while treating each county as an independent observation**. This provides a strong baseline for evaluating how well socioeconomic indicators alone explain variation in disaster assistance outcomes. 
-
-In contrast, the graph-based model incorporates spatial structure by representing counties as nodes in a geographic graph constructed using spatial adjacency relationships. Edges in this graph connect neighboring counties based on **Queen contiguity**, allowing information to propagate between geographically adjacent regions during training. The graph model follows the Graph Neural Network (GNN) framework, where node representations are updated through message passing that aggregates feature information from neighboring counties (Hamilton, 2020). In this study, the message-passing mechanism is implemented using a **Graph Convolutional Network (GCN)** architecture (Kipf & Welling, 2017). The GCN layer performs graph convolution operations that aggregate normalized neighborhood features, enabling localized spatial smoothing and structured feature propagation across the county network.
-
-All models are trained as **regression models** to predict continuous county-level disaster assistance outcomes. Prior to training, feature variables are transformed and standardized based on insights from exploratory data analysis to address skewness and scale differences across variables. For graph-based models, the processed features serve as node attributes, while the spatial adjacency matrix defines the graph structure used during message passing.
-
-Training is conducted using supervised learning with a regression loss function, and models are optimized using **stochastic gradient–based methods**. The dataset is divided into training, validation, and test subsets. The training set is used to fit model parameters, while the validation set is used for hyperparameter tuning, early stopping, and model selection. After the final model configuration is selected, performance is evaluated on the held-out test set to obtain an unbiased estimate of predictive accuracy and generalization. Model performance is evaluated using **Root Mean Squared Error (RMSE)** and **$R^2$**. 
-
-This evaluation framework enables consistent comparison between the tabular MLP baseline and the spatial graph-based GCN model in order to determine whether explicitly modeling geographic relationships improves the prediction of **county-level disaster assistance outcomes using social vulnerability indicators**.
+All models are trained as regression models to predict continuous county-level disaster assistance outcomes. Prior to training, feature variables are log-transformed and standardized based on insights from exploratory data analysis to address skewness and scale differences across variables. Training is conducted using supervised learning with an MSE loss function, and models are optimized using stochastic gradient–based methods. The dataset is divided into training, validation, and test subsets. The training set is used to fit model parameters, while the validation set is used for hyperparameter tuning, early stopping, and model selection through a series of ablations. After the final model configuration is selected, performance is evaluated on the held-out test set to obtain an unbiased estimate of predictive accuracy and generalization. Model performance is evaluated using RMSE and $R^2$. This evaluation framework enables consistent comparison between the tabular MLP baseline and the spatial graph-based GCN model.
